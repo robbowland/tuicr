@@ -15,6 +15,30 @@ clipboard for your agent.
 > [!TIP]
 > Pronounced "tweaker".
 
+## This fork
+
+This is Rob Bowland's fork of [agavra/tuicr](https://github.com/agavra/tuicr). Its `rb` branch is
+upstream `main` plus four opt-in options; with none of them set, it behaves as upstream does.
+
+- `show_brand = false` hides the ` tuicr ` label in the header.
+- The theme key `file_header` colours file divider rows. Without it they use `fg_primary`.
+- `section_style = "rule"` draws hunk headers, gap expanders and hidden-line stubs as dim
+  horizontal rules, such as `──── ↓ 20 more lines ────`.
+- `show_total_stat = true` follows the current file's `+N -M` with the whole review's.
+
+[docs/CONFIG.md](docs/CONFIG.md) documents each key.
+
+Keep `rb` rebased on upstream `main`, so the fork takes every upstream fix. To update it:
+
+1. Rebase: `git fetch upstream && git switch rb && git rebase upstream/main`. Resolve conflicts by
+   keeping upstream's behaviour plus the fork's options.
+2. Check: `cargo test`, `cargo clippy -- -D warnings` and `cargo fmt --all --check`.
+3. Release: set `version` in `Cargo.toml` to the upstream version with the next `-rbN` suffix, for
+   example `0.28.0-rb2`, run `cargo build` to update `Cargo.lock`, and name the upstream commit
+   `rb` is based on in the release commit's message.
+4. Package: push `rb`, then set `revision` to the new head and `version` to the new version in
+   `Formula/tuicr.rb` of [robbowland/homebrew-kegs](https://github.com/robbowland/homebrew-kegs).
+
 ## Why tuicr
 
 - **One continuous diff.** Every changed file scrolls past in one stream, as on a GitHub PR page.
