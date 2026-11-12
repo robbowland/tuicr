@@ -1647,6 +1647,20 @@ mod remote_comments_snapshot_tests {
         }
     }
 
+    #[test]
+    fn should_add_the_review_total_to_the_file_stat_when_show_total_stat_is_on() {
+        let mut other = wrapping_diff_file(1);
+        other.new_path = Some(PathBuf::from("src/other.rs"));
+        let mut app = make_revision_app(vec![wrapping_diff_file(2), other]);
+        let title = |app: &mut App| inner_row_text(&draw_diff(app), Rect::new(0, 0, 100, 1), 0);
+
+        assert!(title(&mut app).ends_with("+2 -0 ┐"), "{}", title(&mut app));
+
+        app.show_total_stat = true;
+        let shown = title(&mut app);
+        assert!(shown.ends_with("+2 -0 · total +3 -0 ┐"), "{shown}");
+    }
+
     fn inner_row_text(buffer: &Buffer, inner: Rect, y: u16) -> String {
         (inner.x..inner.right())
             .map(|x| buffer[(x, y)].symbol())

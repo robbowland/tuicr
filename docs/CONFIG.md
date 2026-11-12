@@ -55,6 +55,7 @@ relative_line_numbers = false
 word_diff = true
 cursor_line = true
 show_brand = true
+show_total_stat = false
 search_highlight = true
 transparent_background = true
 scroll_offset = 5
@@ -145,6 +146,7 @@ count = true
 | `relative_line_numbers`    | `false`      | Show gutter numbers as rendered-row distances from the cursor; the cursor line keeps its own line number. Toggle with `:set relativenumber!`.              |
 | `word_diff`                | `true`       | Pair each changed line's old and new versions and give the words that differ a stronger background. Lines rewritten past recognition stay unemphasized. Toggle with `:set worddiff!`. |
 | `cursor_line`              | `true`       | Highlight the current cursor line and visual selection.                                                                                                    |
+| `show_total_stat`          | `false`      | While a file is in view, follow its `+N -M` in the diff title with the whole review's, as in `+5 -6 · total +120 -48`. The overview already shows the total. When the diff is the only pane the stat sits in the header. |
 | `show_brand`               | `true`       | Show the ` tuicr ` label at the left of the header. Set `false` for a quieter header, for example when tuicr runs embedded in another tool.                 |
 | `search_highlight`         | `true`       | Highlight `/` search matches in the diff view. Clear at runtime with `Esc`; `n` / `N` re-enable.                                                           |
 | `transparent_background`   | `true`       | Let the terminal background show through panels. `false` paints the theme's `panel_bg`.                                                                    |

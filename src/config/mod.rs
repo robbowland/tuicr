@@ -279,6 +279,9 @@ pub struct AppConfig {
     pub cursor_line: Option<bool>,
     /// Whether the header shows the " tuicr " label. Defaults to true.
     pub show_brand: Option<bool>,
+    /// Whether the diff stat title also shows the review's total while a
+    /// file is in view. Defaults to false.
+    pub show_total_stat: Option<bool>,
     pub search_highlight: Option<bool>,
     pub mouse: Option<bool>,
     /// Lines scrolled per vertical mouse wheel tick. Defaults to
@@ -388,6 +391,7 @@ const KNOWN_KEYS: &[&str] = &[
     "export_legend",
     "cursor_line",
     "show_brand",
+    "show_total_stat",
     "search_highlight",
     "mouse",
     "mouse_scroll_lines",
@@ -836,6 +840,7 @@ fn load_config_from_path(path: &Path) -> Result<ConfigLoadOutcome> {
         export_legend: read_bool(table, "export_legend", &mut warnings),
         cursor_line: read_bool(table, "cursor_line", &mut warnings),
         show_brand: read_bool(table, "show_brand", &mut warnings),
+        show_total_stat: read_bool(table, "show_total_stat", &mut warnings),
         search_highlight: read_bool(table, "search_highlight", &mut warnings),
         mouse: read_bool(table, "mouse", &mut warnings),
         mouse_scroll_lines: read_mouse_scroll_lines(table, &mut warnings),

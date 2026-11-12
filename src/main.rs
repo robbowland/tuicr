@@ -465,6 +465,7 @@ fn main() -> anyhow::Result<()> {
         if cfg.show_brand == Some(false) {
             app.show_brand = false;
         }
+        app.show_total_stat = cfg.show_total_stat.unwrap_or(false);
         if cfg.search_highlight == Some(false) {
             app.search_highlight_enabled = false;
         }

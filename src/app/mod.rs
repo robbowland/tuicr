@@ -1560,6 +1560,9 @@ pub struct App {
     pub cursor_line_highlight: bool,
     /// Whether the header leads with the " tuicr " label (config `show_brand`).
     pub show_brand: bool,
+    /// Whether the diff stat title adds the review's total to the current
+    /// file's counts (config `show_total_stat`).
+    pub show_total_stat: bool,
     pub leader_key: char,
     pub scroll_offset: usize,
     /// Where `]`/`[` and `}`/`{` leave their target in the viewport (config

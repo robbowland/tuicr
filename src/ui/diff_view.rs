@@ -412,10 +412,10 @@ pub(super) fn diff_title(app: &App, area_width: u16) -> String {
         .unwrap_or_default();
 
     // Reserve room for the title's own spacing (` <path> `), the stats title
-    // on the right, and the two corner glyphs. We deliberately under-reserve
-    // — the precise stats width depends on the file's add/del counts, so the
-    // worst case is a few-char overshoot that ratatui will truncate cleanly.
-    let stats_reserve = 16; // ` +DDDD -DDDD ` plus padding
+    // on the right, and the two corner glyphs. The stats reserve never drops
+    // below room for ` +DDDD -DDDD `, so short counts leave the path as much
+    // space as before, and grows to fit a total shown beside the file's counts.
+    let stats_reserve = diff_stat_title(app).width().max(14) + 2;
     let chrome_reserve = 4; // corners + leading/trailing space around title
     let max_path_width = (area_width as usize)
         .saturating_sub(stats_reserve + chrome_reserve)
@@ -458,18 +458,27 @@ pub(super) fn truncate_path_smart(path: &str, max_width: usize) -> String {
 }
 
 /// Build a right-aligned title showing diff stats for the current scope.
-/// In overview: total stats across all files. In a file: that file's stats.
+/// In overview: total stats across all files. In a file: that file's stats,
+/// followed by the total when `show_total_stat` is on.
 pub(super) fn diff_stat_title(app: &App) -> Line<'static> {
-    let (additions, deletions) = if app.is_cursor_in_overview() || app.current_file_path().is_none()
-    {
-        let (_, a, d) = app.diff_stat();
-        (a, d)
-    } else {
-        app.diff_files[app.diff_state.current_file_idx].stat()
-    };
-
     let theme = &app.theme;
-    Line::from(vec![
+    if app.is_cursor_in_overview() || app.current_file_path().is_none() {
+        let (_, additions, deletions) = app.diff_stat();
+        return Line::from(stat_spans(additions, deletions, theme));
+    }
+
+    let (additions, deletions) = app.diff_files[app.diff_state.current_file_idx].stat();
+    let mut spans = stat_spans(additions, deletions, theme);
+    if app.show_total_stat {
+        let (_, total_additions, total_deletions) = app.diff_stat();
+        spans.push(Span::styled("\u{00b7} total", styles::dim_style(theme)));
+        spans.extend(stat_spans(total_additions, total_deletions, theme));
+    }
+    Line::from(spans)
+}
+
+fn stat_spans(additions: usize, deletions: usize, theme: &Theme) -> Vec<Span<'static>> {
+    vec![
         Span::styled(
             format!(" +{additions}"),
             Style::default().fg(theme.diff_add),
@@ -479,7 +488,7 @@ pub(super) fn diff_stat_title(app: &App) -> Line<'static> {
             format!("-{deletions} "),
             Style::default().fg(theme.diff_del),
         ),
-    ])
+    ]
 }
 
 pub(super) fn cursor_indicator(line_idx: usize, current_line_idx: usize) -> &'static str {
