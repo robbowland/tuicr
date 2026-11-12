@@ -33,6 +33,8 @@ pub enum SyntaxThemeSource {
 pub struct Theme {
     /// Optional marker color; omitted themes keep each indicator's legacy style.
     pub selection_marker: Option<Color>,
+    /// Optional file divider color; omitted themes use `fg_primary`.
+    pub file_header: Option<Color>,
     /// Cached syntax highlighter (lazily initialized). `Arc`-wrapped so a
     /// diff-watch worker thread can hold a cloned handle without rebuilding
     /// the grammar set, which is most of the cost this cache exists to avoid.
@@ -112,6 +114,7 @@ impl Clone for Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: self.selection_marker,
+            file_header: self.file_header,
             panel_bg: self.panel_bg,
             bg_highlight: self.bg_highlight,
             fg_primary: self.fg_primary,
@@ -171,6 +174,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             // Base colors
             panel_bg: Color::Rgb(24, 24, 28),
@@ -242,6 +246,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             // Base colors - dark text on light background
             panel_bg: Color::Rgb(245, 243, 232),
@@ -328,6 +333,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             panel_bg: base3,
             bg_highlight: base2,
@@ -402,6 +408,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             panel_bg: base03,
             bg_highlight: base02,
@@ -558,6 +565,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             // Base colors
             panel_bg: Color::Rgb(250, 250, 250),
@@ -650,6 +658,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             panel_bg: bg,
             bg_highlight: selection,
@@ -711,6 +720,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             // Base colors
             panel_bg: Color::Rgb(40, 44, 52),
@@ -782,6 +792,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             panel_bg: Color::Rgb(255, 255, 255),
             bg_highlight: Color::Rgb(221, 244, 255),
@@ -843,6 +854,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             panel_bg: Color::Rgb(13, 17, 23),
             bg_highlight: Color::Rgb(33, 38, 45),
@@ -904,6 +916,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
             panel_bg: Color::Rgb(0x0d, 0x11, 0x17),
             bg_highlight: Color::Rgb(0x1e, 0x42, 0x73),
             fg_primary: Color::Rgb(0xf0, 0xf6, 0xfc),
@@ -980,6 +993,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             panel_bg: bg,
             bg_highlight,
@@ -1058,6 +1072,7 @@ impl Theme {
         Self {
             highlighter: OnceLock::new(),
             selection_marker: None,
+            file_header: None,
 
             panel_bg: bg,
             bg_highlight,
@@ -1424,6 +1439,7 @@ fn catppuccin_theme(flavor: CatppuccinFlavor, syntect_theme: EmbeddedThemeName) 
     Theme {
         highlighter: OnceLock::new(),
         selection_marker: None,
+        file_header: None,
 
         // Base colors
         panel_bg: flavor.base,
@@ -1501,6 +1517,7 @@ fn gruvbox_theme(flavor: GruvboxFlavor) -> Theme {
     Theme {
         highlighter: OnceLock::new(),
         selection_marker: None,
+        file_header: None,
 
         // Base colors
         panel_bg: flavor.bg0,
@@ -1575,6 +1592,7 @@ fn everforest_theme(flavor: EverforestFlavor) -> Theme {
     Theme {
         highlighter: OnceLock::new(),
         selection_marker: None,
+        file_header: None,
 
         panel_bg: flavor.bg0,
         bg_highlight: flavor.bg3,
@@ -1641,6 +1659,7 @@ fn nord_theme(flavor: NordFlavor) -> Theme {
     Theme {
         highlighter: OnceLock::new(),
         selection_marker: None,
+        file_header: None,
 
         panel_bg: flavor.bg0,
         bg_highlight: flavor.bg1,
@@ -2157,6 +2176,7 @@ fn load_custom_syntect_theme(
 // `Theme` struct itself.
 const LOCAL_THEME_KEYS: &[&str] = &[
     "selection_marker",
+    "file_header",
     "panel_bg",
     "bg_highlight",
     "fg_primary",
@@ -2258,6 +2278,10 @@ fn load_local_theme_from_path(path: &Path) -> Result<(Theme, Vec<String>), Strin
         selection_marker: table
             .get("selection_marker")
             .map(|_| require_local_theme_color(table, "selection_marker"))
+            .transpose()?,
+        file_header: table
+            .get("file_header")
+            .map(|_| require_local_theme_color(table, "file_header"))
             .transpose()?,
         panel_bg,
         bg_highlight: require_local_theme_color(table, "bg_highlight")?,
@@ -2757,6 +2781,20 @@ mode_bg = "#82aaff"
             let path = write_local_theme(dir.path(), "marker", &sample_local_theme_body(extra));
             let (theme, warnings) = load_local_theme_from_path(&path).unwrap();
             assert_eq!(theme.selection_marker, expected);
+            assert!(warnings.is_empty());
+        }
+    }
+
+    #[test]
+    fn file_header_is_optional_in_local_themes() {
+        let dir = tempdir().unwrap();
+        for (extra, expected) in [
+            ("", None),
+            ("file_header = \"#ffffff\"", Some(Color::Rgb(255, 255, 255))),
+        ] {
+            let path = write_local_theme(dir.path(), "divider", &sample_local_theme_body(extra));
+            let (theme, warnings) = load_local_theme_from_path(&path).unwrap();
+            assert_eq!(theme.file_header, expected);
             assert!(warnings.is_empty());
         }
     }

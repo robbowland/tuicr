@@ -212,6 +212,8 @@ fg_primary = "#c3ccdc"
 fg_secondary = "#a1aab8"
 # Optional: color selection markers independently of focused pane borders.
 selection_marker = "#242d38"
+# Optional: color file divider rows; defaults to `fg_primary`.
+file_header = "#ffffff"
 # `syntax_theme` points to a local `.tmTheme` file, relative to this file.
 syntax_theme = "my-theme.tmTheme"
 
@@ -224,7 +226,8 @@ mode_bg = "#82aaff"
 
 Notes:
 
-- Palette color keys are required, except for the optional `selection_marker`.
+- Palette color keys are required, except for the optional `selection_marker` and `file_header`.
+- `file_header` colors the `═══ file ═══` divider rows and everything that shares their look: the review-comments divider, the PR description panel's section rules, and your own comment boxes' borders. Set it to keep dividers clear when `fg_primary` is a dim grey; omit it to use `fg_primary`.
 - Color values accept named terminal colors or `#RRGGBB`.
 - `syntax_theme` is optional. When present it must point to a local `.tmTheme` file.
 - Relative `syntax_theme` paths resolve relative to the local theme TOML file. If the local theme TOML file is a symlink and the syntax theme is not beside the symlink, tuicr also looks beside the symlink target.

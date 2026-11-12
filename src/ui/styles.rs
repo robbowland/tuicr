@@ -101,7 +101,7 @@ pub fn diff_hunk_header_style(theme: &Theme) -> Style {
 
 pub fn file_header_style(theme: &Theme) -> Style {
     Style::default()
-        .fg(theme.fg_primary)
+        .fg(theme.file_header.unwrap_or(theme.fg_primary))
         .add_modifier(Modifier::BOLD)
 }
 
@@ -324,6 +324,15 @@ mod tests {
             !matched.add_modifier.contains(Modifier::REVERSED),
             "search highlight should clear REVERSED from word-diff emphasis"
         );
+    }
+
+    #[test]
+    fn file_header_colors_dividers_and_falls_back_to_the_primary_foreground() {
+        let mut theme = Theme::github_dark();
+        assert_eq!(file_header_style(&theme).fg, Some(theme.fg_primary));
+
+        theme.file_header = Some(Color::Rgb(255, 255, 255));
+        assert_eq!(file_header_style(&theme).fg, theme.file_header);
     }
 
     #[test]
