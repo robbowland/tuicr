@@ -459,6 +459,9 @@ fn main() -> anyhow::Result<()> {
         if cfg.cursor_line == Some(false) {
             app.cursor_line_highlight = false;
         }
+        if cfg.show_brand == Some(false) {
+            app.show_brand = false;
+        }
         if cfg.search_highlight == Some(false) {
             app.search_highlight_enabled = false;
         }

@@ -65,12 +65,16 @@ pub fn render_header(frame: &mut Frame, app: &App, area: Rect) {
     let theme = &app.theme;
     let in_pr_mode = matches!(app.diff_source, DiffSource::PullRequest(_));
 
-    let brand = Span::styled(
-        " tuicr ",
-        Style::default()
-            .fg(theme.fg_primary)
-            .add_modifier(Modifier::BOLD),
-    );
+    let brand = if app.show_brand {
+        Span::styled(
+            " tuicr ",
+            Style::default()
+                .fg(theme.fg_primary)
+                .add_modifier(Modifier::BOLD),
+        )
+    } else {
+        Span::raw("")
+    };
 
     // Right-cluster: source/context chunks, bullet-separated. PR mode leads
     // with a `PR Mode` tag; otherwise we show `<vcs>:<branch> · <source>`.
@@ -957,6 +961,18 @@ mod header_snapshot_tests {
         let line = row_text(&buffer, 0);
         assert!(line.contains("PR Mode"), "got: {line:?}");
         assert!(!line.contains("read only"), "got: {line:?}");
+    }
+
+    #[test]
+    fn should_drop_the_brand_label_when_show_brand_is_off() {
+        let mut app = build_pr_app(pr_source(false, false));
+        assert!(row_text(&draw_header(&app), 0).starts_with(" tuicr "));
+
+        app.show_brand = false;
+        let line = row_text(&draw_header(&app), 0);
+
+        assert!(!line.starts_with(" tuicr "), "got: {line:?}");
+        assert!(line.contains("PR Mode"), "got: {line:?}");
     }
 
     #[test]

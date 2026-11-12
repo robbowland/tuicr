@@ -1547,6 +1547,8 @@ pub struct App {
     /// walk gate.
     pub up_released_since_arm: bool,
     pub cursor_line_highlight: bool,
+    /// Whether the header leads with the " tuicr " label (config `show_brand`).
+    pub show_brand: bool,
     pub leader_key: char,
     pub scroll_offset: usize,
     /// Where `]`/`[` and `}`/`{` leave their target in the viewport (config

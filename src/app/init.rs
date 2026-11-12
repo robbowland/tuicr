@@ -671,6 +671,7 @@ impl App {
             down_released_since_arm: false,
             up_released_since_arm: false,
             cursor_line_highlight: true,
+            show_brand: true,
             leader_key: crate::config::DEFAULT_LEADER_KEY,
             scroll_offset: 0,
             hunk_jump_align: HunkJumpAlign::Visible,
