@@ -1,5 +1,6 @@
 use ratatui::style::{Color, Modifier, Style};
 
+use crate::app::SectionStyle;
 use crate::model::LineOrigin;
 use crate::theme::Theme;
 
@@ -93,10 +94,17 @@ pub fn expanded_context_style(theme: &Theme) -> Style {
     Style::default().fg(theme.expanded_context_fg)
 }
 
-pub fn diff_hunk_header_style(theme: &Theme) -> Style {
-    Style::default()
-        .fg(theme.fg_dim)
-        .bg(theme.section_highlight_bg())
+pub fn diff_hunk_header_style(theme: &Theme, section_style: SectionStyle) -> Style {
+    let style = Style::default().fg(theme.fg_dim);
+    match section_style {
+        SectionStyle::Band => style.bg(theme.section_highlight_bg()),
+        SectionStyle::Rule => style,
+    }
+}
+
+/// The rule drawn through section rows in `SectionStyle::Rule`.
+pub fn section_rule_style(theme: &Theme) -> Style {
+    Style::default().fg(theme.expanded_context_fg)
 }
 
 pub fn file_header_style(theme: &Theme) -> Style {

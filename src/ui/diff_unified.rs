@@ -926,7 +926,7 @@ pub(super) fn render_unified_diff(frame: &mut Frame, app: &mut App, area: Rect) 
     }
 
     // File-section header rules extended to the full viewport width.
-    crate::ui::diff_view::paint_file_header_fill(frame, &overlay_ctx);
+    crate::ui::diff_view::paint_rule_fill(frame, &overlay_ctx);
 
     // Comment-box overlays painted last so the box + bar always win on their
     // single cells regardless of cursor-line / selection underlays.
@@ -1096,8 +1096,8 @@ mod remote_comments_snapshot_tests {
     //! unified diff. We drive `ui::render` against `TestBackend` and check
     //! for the provider badge text on the expected row.
     use crate::app::{
-        AnnotatedLine, App, DiffSource, DiffViewMode, InputMode, PullRequestDiffSource, SelPoint,
-        VisualSelection, WrapStyle,
+        AnnotatedLine, App, DiffSource, DiffViewMode, InputMode, PullRequestDiffSource,
+        SectionStyle, SelPoint, VisualSelection, WrapStyle,
     };
     use crate::error::Result as TuicrResult;
     use crate::error::TuicrError;
@@ -1608,6 +1608,49 @@ mod remote_comments_snapshot_tests {
             buffer[(inner.x, inner.y + continuation as u16)].symbol(),
             "x"
         );
+    }
+
+    #[test]
+    fn should_draw_section_rows_as_rules_in_both_views() {
+        // A hunk starting at line 51 leaves a 50-line gap above it, which
+        // renders a hidden-line stub and an expander before the hunk header.
+        let mut file = wrapping_diff_file(1);
+        let hunk = &mut file.hunks[0];
+        hunk.header = "@@ -51,1 +51,1 @@".to_string();
+        (hunk.old_start, hunk.old_count, hunk.new_start) = (51, 1, 51);
+        hunk.lines[0].origin = LineOrigin::Context;
+        (hunk.lines[0].old_lineno, hunk.lines[0].new_lineno) = (Some(51), Some(51));
+        for mode in [DiffViewMode::Unified, DiffViewMode::SideBySide] {
+            let mut app = make_revision_app(vec![file.clone()]);
+            app.diff_view_mode = mode;
+            app.section_style = SectionStyle::Rule;
+
+            let buffer = draw_diff(&mut app);
+
+            let inner = app.diff_inner_area.unwrap();
+            let band = app.theme.section_highlight_bg();
+            for label in ["50 lines hidden", "↑ 20 more lines", "@@ -51,1 +51,1 @@"] {
+                let y = (inner.y..inner.bottom())
+                    .find(|&y| inner_row_text(&buffer, inner, y).contains(label))
+                    .unwrap_or_else(|| panic!("{mode:?}: no {label:?} row"));
+                let row = inner_row_text(&buffer, inner, y);
+                assert!(
+                    row.trim_start().starts_with(&format!("──── {label} ─")),
+                    "{mode:?}: {row:?}"
+                );
+                assert!(row.ends_with('─'), "{mode:?}: rule stops short: {row:?}");
+                assert!(
+                    (inner.x..inner.right()).all(|x| buffer[(x, y)].bg != band),
+                    "{mode:?}: {label:?} row keeps the band"
+                );
+            }
+        }
+    }
+
+    fn inner_row_text(buffer: &Buffer, inner: Rect, y: u16) -> String {
+        (inner.x..inner.right())
+            .map(|x| buffer[(x, y)].symbol())
+            .collect()
     }
 
     #[test]

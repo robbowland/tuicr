@@ -757,7 +757,7 @@ pub(super) fn render_side_by_side_diff(frame: &mut Frame, app: &mut App, area: R
     }
 
     // File-section header rules extended to the full viewport width.
-    crate::ui::diff_view::paint_file_header_fill(frame, &overlay_ctx);
+    crate::ui::diff_view::paint_rule_fill(frame, &overlay_ctx);
 
     // Comment-box overlays painted last so the box + bar always win on their
     // single cells.

@@ -438,6 +438,9 @@ fn main() -> anyhow::Result<()> {
         if cfg.wrap_style.as_deref() == Some("gutter") {
             app.wrap_style = app::WrapStyle::Gutter;
         }
+        if cfg.section_style.as_deref() == Some("rule") {
+            app.section_style = app::SectionStyle::Rule;
+        }
         app.relative_line_numbers = cfg.relative_line_numbers.unwrap_or(false);
         app.word_diff = cfg.word_diff.unwrap_or(true);
         // Open in single-file view when the user opts in. Pristine

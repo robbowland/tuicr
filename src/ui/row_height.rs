@@ -259,7 +259,7 @@ fn full_row_text(app: &App, idx: usize, annotation: &AnnotatedLine) -> String {
                 .and_then(|f| f.hunks.get(*hunk_idx))
                 .map(|h| {
                     diff_view::hunk_header_text_and_style(
-                        &app.theme,
+                        app,
                         h,
                         app.is_hunk_reviewed(*file_idx, *hunk_idx),
                     )
@@ -282,14 +282,14 @@ fn full_row_text(app: &App, idx: usize, annotation: &AnnotatedLine) -> String {
             };
             format!(
                 "{indicator_spaced}{}",
-                diff_view::expander_body_text(*direction, remaining)
+                diff_view::expander_body_text(*direction, remaining, app.section_style)
             )
         }
 
         AnnotatedLine::HiddenLines { count, .. } => {
             format!(
                 "{indicator_spaced}{}",
-                diff_view::hidden_lines_body_text(*count)
+                diff_view::hidden_lines_body_text(*count, app.section_style)
             )
         }
 

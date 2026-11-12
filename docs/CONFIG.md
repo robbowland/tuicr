@@ -49,6 +49,7 @@ copy_on_quit = "ask"
 comment_tab_width = 4
 wrap = false
 wrap_style = "flow"
+section_style = "band"
 export_legend = true # superseded by [export].legend
 relative_line_numbers = false
 word_diff = true
@@ -140,6 +141,7 @@ count = true
 | `comment_tab_width`        | `4`          | Spaces inserted by Tab while typing in the vim comment box (Insert mode).                                                                                  |
 | `wrap`                     | `false`      | Line wrap in the diff view. Toggle with `:set wrap!`.                                                                                                      |
 | `wrap_style`               | `flow`       | Where wrapped unified diff rows continue: `flow` wraps from the left edge, `gutter` keeps wrapped content after the line-number gutter, leaving continuation rows without a line number or change bar. |
+| `section_style`            | `band`       | How hunk headers, gap expanders, and hidden-line stubs are set off from the code: `band` tints their row, `rule` draws a dim horizontal rule across the diff with the label inline, such as `──── ↓ 20 more lines ────`. The rule uses the theme's `expanded_context_fg` and the label `fg_dim`. |
 | `relative_line_numbers`    | `false`      | Show gutter numbers as rendered-row distances from the cursor; the cursor line keeps its own line number. Toggle with `:set relativenumber!`.              |
 | `word_diff`                | `true`       | Pair each changed line's old and new versions and give the words that differ a stronger background. Lines rewritten past recognition stay unemphasized. Toggle with `:set worddiff!`. |
 | `cursor_line`              | `true`       | Highlight the current cursor line and visual selection.                                                                                                    |

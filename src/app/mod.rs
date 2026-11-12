@@ -1124,6 +1124,16 @@ pub enum HunkJumpAlign {
     Center,
 }
 
+/// How hunk headers, gap expanders and hidden-line stubs are set off from the
+/// code around them: `Band` tints their row, `Rule` draws a dim horizontal rule
+/// across the diff with the label inline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SectionStyle {
+    #[default]
+    Band,
+    Rule,
+}
+
 /// Display order for the inline commit selector. The stored `review_commits`
 /// list is always newest-first; this only flips presentation (render + input
 /// mapping), never the underlying data model.
@@ -1293,6 +1303,7 @@ pub struct App {
     /// Config `word_diff`, toggled with `:set worddiff!`.
     pub word_diff: bool,
     pub wrap_style: WrapStyle,
+    pub section_style: SectionStyle,
     /// Which side the cursor targets in side-by-side view (old/left vs
     /// new/right). Drives the `▶` caret placement and the side a new line
     /// comment attaches to. Ignored in unified view. Defaults to `New`.

@@ -269,6 +269,9 @@ pub struct AppConfig {
     /// Where wrapped unified diff rows continue: `"flow"` (the default) or
     /// `"gutter"`.
     pub wrap_style: Option<String>,
+    /// How hunk headers, gap expanders and hidden-line stubs are drawn:
+    /// `"band"` (the default) or `"rule"`.
+    pub section_style: Option<String>,
     pub relative_line_numbers: Option<bool>,
     /// Emphasize the changed words of paired deletion/addition lines.
     pub word_diff: Option<bool>,
@@ -379,6 +382,7 @@ const KNOWN_KEYS: &[&str] = &[
     "staged_markers",
     "wrap",
     "wrap_style",
+    "section_style",
     "relative_line_numbers",
     "word_diff",
     "export_legend",
@@ -828,6 +832,7 @@ fn load_config_from_path(path: &Path) -> Result<ConfigLoadOutcome> {
         staged_markers: read_bool(table, "staged_markers", &mut warnings),
         wrap: read_bool(table, "wrap", &mut warnings),
         wrap_style: read_enum(table, "wrap_style", &["flow", "gutter"], &mut warnings),
+        section_style: read_enum(table, "section_style", &["band", "rule"], &mut warnings),
         export_legend: read_bool(table, "export_legend", &mut warnings),
         cursor_line: read_bool(table, "cursor_line", &mut warnings),
         show_brand: read_bool(table, "show_brand", &mut warnings),

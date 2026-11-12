@@ -6,7 +6,8 @@ use ratatui::{
 };
 
 use crate::app::{
-    AnnotatedLine, App, DiffViewMode, ExpandDirection, GAP_EXPAND_BATCH, GapId, VisualSelection,
+    AnnotatedLine, App, DiffViewMode, ExpandDirection, GAP_EXPAND_BATCH, GapId, SectionStyle,
+    VisualSelection,
 };
 use crate::model::{
     Comment, DiffFile, DiffHunk, DiffLine, FileStatus, LineOrigin, LineSide, StageState,
@@ -73,21 +74,47 @@ pub(super) fn file_header_prefix_text(app: &App, file_idx: usize, file: &DiffFil
     }
 }
 
+/// Opens a section row's text in `SectionStyle::Rule`. `paint_rule_fill`
+/// continues the rule from the end of the label to the right edge.
+pub(super) const SECTION_RULE_LEAD: &str = "──── ";
+
 /// Styled body text of the gap `expand (N lines)` row. Callers prepend a
 /// two-cell cursor indicator.
-pub(super) fn expander_body_text(direction: ExpandDirection, remaining: usize) -> String {
+pub(super) fn expander_body_text(
+    direction: ExpandDirection,
+    remaining: usize,
+    section_style: SectionStyle,
+) -> String {
     let arrow = match direction {
         ExpandDirection::Down => "↓",
         ExpandDirection::Up => "↑",
         ExpandDirection::Both => "↕",
     };
     let count = remaining.min(GAP_EXPAND_BATCH);
-    format!("       ... {arrow} expand ({count} lines) ...")
+    match section_style {
+        SectionStyle::Band => format!("       ... {arrow} expand ({count} lines) ..."),
+        SectionStyle::Rule => format!("{SECTION_RULE_LEAD}{arrow} {count} more lines "),
+    }
 }
 
 /// Styled body text of the `N lines hidden` row.
-pub(super) fn hidden_lines_body_text(count: usize) -> String {
-    format!("       ... {count} lines hidden ...")
+pub(super) fn hidden_lines_body_text(count: usize, section_style: SectionStyle) -> String {
+    match section_style {
+        SectionStyle::Band => format!("       ... {count} lines hidden ..."),
+        SectionStyle::Rule => format!("{SECTION_RULE_LEAD}{count} lines hidden "),
+    }
+}
+
+/// A section row after its cursor indicator. A rule's lead takes the dimmer
+/// expanded-context colour, so the label stands just clear of its rule.
+pub(super) fn section_row_spans(text: String, style: Style, theme: &Theme) -> Vec<Span<'static>> {
+    match text.strip_prefix(SECTION_RULE_LEAD) {
+        Some(label) => vec![
+            Span::styled(SECTION_RULE_LEAD, styles::section_rule_style(theme)),
+            Span::styled(label.to_string(), style),
+        ],
+        None => vec![Span::styled(text, style)],
+    }
 }
 
 /// Number the unified gutter shows for a diff line: the new side for additions
@@ -505,17 +532,22 @@ pub(super) fn cursor_indicator_spaced(line_idx: usize, current_line_idx: usize) 
 }
 
 pub(super) fn hunk_header_text_and_style(
-    theme: &Theme,
+    app: &App,
     hunk: &DiffHunk,
     is_hunk_reviewed: bool,
 ) -> (String, Style) {
-    if is_hunk_reviewed {
+    let theme = &app.theme;
+    let (label, style) = if is_hunk_reviewed {
         (format!("✓ {}", hunk.header), styles::reviewed_style(theme))
     } else {
         (
             hunk.header.to_string(),
-            styles::diff_hunk_header_style(theme),
+            styles::diff_hunk_header_style(theme, app.section_style),
         )
+    };
+    match app.section_style {
+        SectionStyle::Band => (label, style),
+        SectionStyle::Rule => (format!("{SECTION_RULE_LEAD}{label} "), style),
     }
 }
 
@@ -526,17 +558,10 @@ pub(super) fn render_expander_line(
     current_line_idx: usize,
     direction: ExpandDirection,
     remaining: usize,
-    theme: &Theme,
+    app: &App,
 ) {
-    let indicator = cursor_indicator_spaced(*line_idx, current_line_idx);
-    lines.push(Line::from(vec![
-        Span::styled(indicator, styles::current_line_indicator_style(theme)),
-        Span::styled(
-            expander_body_text(direction, remaining),
-            styles::dim_style(theme),
-        ),
-    ]));
-    *line_idx += 1;
+    let text = expander_body_text(direction, remaining, app.section_style);
+    push_section_row(lines, line_idx, current_line_idx, text, &app.theme);
 }
 
 /// Render a "N lines hidden" informational line
@@ -545,13 +570,26 @@ pub(super) fn render_hidden_lines(
     line_idx: &mut usize,
     current_line_idx: usize,
     count: usize,
+    app: &App,
+) {
+    let text = hidden_lines_body_text(count, app.section_style);
+    push_section_row(lines, line_idx, current_line_idx, text, &app.theme);
+}
+
+fn push_section_row(
+    lines: &mut Vec<Line<'_>>,
+    line_idx: &mut usize,
+    current_line_idx: usize,
+    text: String,
     theme: &Theme,
 ) {
     let indicator = cursor_indicator_spaced(*line_idx, current_line_idx);
-    lines.push(Line::from(vec![
-        Span::styled(indicator, styles::current_line_indicator_style(theme)),
-        Span::styled(hidden_lines_body_text(count), styles::dim_style(theme)),
-    ]));
+    let mut spans = vec![Span::styled(
+        indicator,
+        styles::current_line_indicator_style(theme),
+    )];
+    spans.extend(section_row_spans(text, styles::dim_style(theme), theme));
+    lines.push(Line::from(spans));
     *line_idx += 1;
 }
 
@@ -1277,11 +1315,11 @@ fn is_section_highlight_line(line: &Line) -> bool {
 }
 
 /// File-section header lines (the `═══ path/to/file [M] …══════` rows that
-/// separate files in the diff stream) emit a fixed trailing run of `═`. Fill
-/// any gap between that content and the right edge with `═` so the header
-/// rule reads as one continuous bar across the viewport, regardless of how
-/// wide the panel is.
-pub(super) fn paint_file_header_fill(frame: &mut Frame, ctx: &DiffOverlayPaint) {
+/// separate files in the diff stream) emit a fixed trailing run of `═`, and
+/// section rows drawn as rules end at their label. Fill any gap between that
+/// content and the right edge with the row's rule glyph so each rule reads as
+/// one continuous bar across the viewport, regardless of how wide the panel is.
+pub(super) fn paint_rule_fill(frame: &mut Frame, ctx: &DiffOverlayPaint) {
     if ctx.inner.width == 0 || ctx.viewport_width == 0 {
         return;
     }
@@ -1293,11 +1331,11 @@ pub(super) fn paint_file_header_fill(frame: &mut Frame, ctx: &DiffOverlayPaint) 
             break;
         }
         let rows = visual_rows_for_line(ctx.row_heights, idx);
-        if is_file_header_line(line) {
+        if let Some(glyph) = rule_fill_glyph(line) {
             let fg = line
                 .spans
                 .iter()
-                .find(|s| s.content.starts_with('═'))
+                .find(|s| s.content.starts_with(glyph))
                 .or_else(|| line.spans.get(1))
                 .and_then(|s| s.style.fg)
                 .unwrap_or(ctx.theme.fg_primary);
@@ -1319,7 +1357,7 @@ pub(super) fn paint_file_header_fill(frame: &mut Frame, ctx: &DiffOverlayPaint) 
             let mut x = ctx.inner.x + content_w as u16;
             while x <= right_x {
                 let cell = &mut frame.buffer_mut()[(x, y)];
-                cell.set_char('═');
+                cell.set_char(glyph);
                 cell.set_fg(fg);
                 cell.set_bg(panel_bg);
                 x += 1;
@@ -1329,14 +1367,19 @@ pub(super) fn paint_file_header_fill(frame: &mut Frame, ctx: &DiffOverlayPaint) 
     }
 }
 
-/// A file-section header is a line whose first content span (after the
-/// cursor indicator) begins with `═══ ` — covers both per-file headers and
-/// the synthetic "Review Comments" section header.
-fn is_file_header_line(line: &Line) -> bool {
-    line.spans
-        .get(1)
-        .map(|s| s.content.starts_with("═══ "))
-        .unwrap_or(false)
+/// The glyph a rule row repeats to the right edge, judged by its first
+/// content span (after the cursor indicator): `═` for file-section headers,
+/// which covers the synthetic "Review Comments" header, and `─` for section
+/// rows drawn as rules.
+fn rule_fill_glyph(line: &Line) -> Option<char> {
+    let content = line.spans.get(1)?.content.as_ref();
+    if content.starts_with("═══ ") {
+        Some('═')
+    } else if content == SECTION_RULE_LEAD {
+        Some('─')
+    } else {
+        None
+    }
 }
 
 fn visual_rows_for_line(row_heights: &[usize], idx: usize) -> usize {
@@ -1698,7 +1741,6 @@ fn append_gap_runs<'a>(
     let top_len = top_lines.map_or(0, |v| v.len());
     let bot_len = bot_lines.map_or(0, |v| v.len());
     let remaining = gap.saturating_sub(top_len + bot_len);
-    let theme = &app.theme;
 
     if let Some(top) = top_lines {
         render_culled_run(lines, line_idx, top, visible, &mut *render);
@@ -1706,19 +1748,19 @@ fn append_gap_runs<'a>(
 
     if remaining > 0 {
         let expander = |lines: &mut Vec<Line<'a>>, line_idx: &mut usize, dir| {
-            render_expander_line(lines, line_idx, current_line_idx, dir, remaining, theme);
+            render_expander_line(lines, line_idx, current_line_idx, dir, remaining, app);
         };
         match stubs {
             GapStubs::TopOfFile => {
                 if remaining > GAP_EXPAND_BATCH {
-                    render_hidden_lines(lines, line_idx, current_line_idx, remaining, theme);
+                    render_hidden_lines(lines, line_idx, current_line_idx, remaining, app);
                 }
                 expander(lines, line_idx, ExpandDirection::Up);
             }
             GapStubs::Between => {
                 if remaining >= GAP_EXPAND_BATCH {
                     expander(lines, line_idx, ExpandDirection::Down);
-                    render_hidden_lines(lines, line_idx, current_line_idx, remaining, theme);
+                    render_hidden_lines(lines, line_idx, current_line_idx, remaining, app);
                     expander(lines, line_idx, ExpandDirection::Up);
                 } else {
                     expander(lines, line_idx, ExpandDirection::Both);
@@ -1727,7 +1769,7 @@ fn append_gap_runs<'a>(
             GapStubs::EndOfFile => {
                 expander(lines, line_idx, ExpandDirection::Down);
                 if remaining > GAP_EXPAND_BATCH {
-                    render_hidden_lines(lines, line_idx, current_line_idx, remaining, theme);
+                    render_hidden_lines(lines, line_idx, current_line_idx, remaining, app);
                 }
             }
         }
@@ -1788,12 +1830,18 @@ pub(super) fn append_gap_and_hunk_header<'a>(
 
     let is_hunk_reviewed = app.is_hunk_reviewed(file_idx, hunk_idx);
     let (hunk_header_text, hunk_header_style) =
-        hunk_header_text_and_style(&app.theme, hunk, is_hunk_reviewed);
+        hunk_header_text_and_style(app, hunk, is_hunk_reviewed);
     let indicator = cursor_indicator_spaced(*line_idx, current_line_idx);
-    lines.push(Line::from(vec![
-        Span::styled(indicator, styles::current_line_indicator_style(&app.theme)),
-        Span::styled(hunk_header_text, hunk_header_style),
-    ]));
+    let mut spans = vec![Span::styled(
+        indicator,
+        styles::current_line_indicator_style(&app.theme),
+    )];
+    spans.extend(section_row_spans(
+        hunk_header_text,
+        hunk_header_style,
+        &app.theme,
+    ));
+    lines.push(Line::from(spans));
     *line_idx += 1;
     app.should_collapse_hunk(file_idx, hunk_idx)
 }

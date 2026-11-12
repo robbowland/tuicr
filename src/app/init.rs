@@ -566,6 +566,7 @@ impl App {
             relative_line_numbers: false,
             word_diff: true,
             wrap_style: WrapStyle::default(),
+            section_style: SectionStyle::default(),
             cursor_side: LineSide::New,
             clipboard_override: None,
             clipboard_command: None,
