@@ -602,6 +602,9 @@ fn scope_banner(diff_source: &DiffSource) -> Option<String> {
         DiffSource::CommitRange(commits) => {
             Some(format!("Reviewing commits: {}", short_ids(commits)))
         }
+        DiffSource::StagedUnstagedAndCommits(commits) if commits.is_empty() => {
+            Some("Reviewing staged + unstaged changes".to_string())
+        }
         DiffSource::StagedUnstagedAndCommits(commits) => Some(format!(
             "Reviewing staged + unstaged + commits: {}",
             short_ids(commits)

@@ -259,7 +259,10 @@ fn header_source_chunk(app: &App) -> Option<String> {
             }
         }
         DiffSource::StagedUnstagedAndCommits(commits) => {
-            if commits.len() == 1 {
+            // An empty range reviewed with -w: its uncommitted changes.
+            if commits.is_empty() {
+                Some(with_head_commit("staged + unstaged", app))
+            } else if commits.len() == 1 {
                 Some(format!(
                     "staged + unstaged + commit {}",
                     crate::slug::short_sha(&commits[0])
@@ -1249,6 +1252,16 @@ mod header_snapshot_tests {
         let both = build_local_app(DiffSource::StagedAndUnstaged, "abcdef0123456789");
         assert_eq!(
             super::header_source_chunk(&both),
+            Some("staged + unstaged \u{00b7} commit abcdef0".to_string())
+        );
+
+        // `-r A..A -w`: an empty range is labelled as its uncommitted changes.
+        let empty_range = build_local_app(
+            DiffSource::StagedUnstagedAndCommits(Vec::new()),
+            "abcdef0123456789",
+        );
+        assert_eq!(
+            super::header_source_chunk(&empty_range),
             Some("staged + unstaged \u{00b7} commit abcdef0".to_string())
         );
     }

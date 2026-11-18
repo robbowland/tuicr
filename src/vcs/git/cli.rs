@@ -454,7 +454,7 @@ impl VcsBackend for GitCliBackend {
         revision_range: &ResolvedRevisionRange<'_>,
         highlighter: &SyntaxHighlighter,
     ) -> Result<Vec<DiffFile>> {
-        if revision_range.commit_ids.is_empty() {
+        if !revision_range.has_old_side() {
             return self.get_working_tree_diff(highlighter);
         }
 
@@ -2144,6 +2144,57 @@ mod tests {
                 FileStatus::Added,
             )]
         );
+    }
+
+    #[test]
+    fn working_tree_with_empty_range_diffs_from_the_range_base() {
+        // `tuicr -r BASE..HEAD -w` opened before the branch has commits of its
+        // own still diffs from BASE once the branch has some, so a change
+        // committed while the review is open stays in it.
+        let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
+        let workdir = temp_dir.path();
+        git(workdir, &["init"]);
+        git(workdir, &["config", "user.email", "test@example.com"]);
+        git(workdir, &["config", "user.name", "Test User"]);
+        git(workdir, &["config", "commit.gpgsign", "false"]);
+        write_file(workdir, "committed.txt", "base\n");
+        git(workdir, &["add", "."]);
+        git(workdir, &["commit", "-m", "base"]);
+        let cli_backend = GitCliBackend::discover_from(workdir, DiffWhitespaceMode::Normal, true)
+            .expect("failed to discover cli backend");
+        let repo = git2::Repository::open(workdir).expect("failed to open git2 repo");
+        let empty_range = cli_backend.resolve_revision_range("HEAD..HEAD").unwrap();
+        write_file(workdir, "committed.txt", "base\nchanged\n");
+        git(workdir, &["commit", "-am", "change"]);
+        write_file(workdir, "uncommitted.txt", "uncommitted\n");
+        let highlighter = SyntaxHighlighter::default();
+        let expected = vec![
+            (
+                Some(PathBuf::from("committed.txt")),
+                Some(PathBuf::from("committed.txt")),
+                FileStatus::Modified,
+            ),
+            (
+                Some(PathBuf::from("uncommitted.txt")),
+                Some(PathBuf::from("uncommitted.txt")),
+                FileStatus::Added,
+            ),
+        ];
+
+        let cli_files = cli_backend
+            .get_working_tree_with_range_diff(&empty_range, &highlighter)
+            .unwrap();
+        let libgit2_files = diff::get_working_tree_with_range_diff(
+            &repo,
+            &empty_range,
+            &DiffWhitespaceMode::Normal,
+            true,
+            &highlighter,
+        )
+        .unwrap();
+
+        assert_eq!(summarize_files(cli_files), expected, "cli");
+        assert_eq!(summarize_files(libgit2_files), expected, "libgit2");
     }
 
     #[test]

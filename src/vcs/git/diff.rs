@@ -304,7 +304,7 @@ fn get_working_tree_with_commits_diff_once(
     include_untracked: bool,
     highlighter: &SyntaxHighlighter,
 ) -> Result<Vec<DiffFile>> {
-    if revision_range.commit_ids.is_empty() {
+    if !revision_range.has_old_side() {
         // An empty revision range still has a meaningful working-tree diff.
         return get_working_tree_diff_once(repo, comparison, include_untracked, highlighter);
     }

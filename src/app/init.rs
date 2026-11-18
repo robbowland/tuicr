@@ -233,17 +233,20 @@ impl App {
             }
 
             if options.working_tree && commit_ids.is_empty() {
-                // An empty range has no commit identity for a combined session;
-                // preserve `-w` behavior and review only staged/unstaged changes.
-                let diff_files = Self::get_working_tree_diff_with_ignore(
+                // An empty range has no commit identity for a combined session,
+                // so it keeps the staged/unstaged session. Its diff still runs
+                // from the range's base: commits made while the review is open
+                // stay in it on reload.
+                let diff_files = Self::get_working_tree_with_commits_diff_with_ignore(
                     vcs.as_ref(),
                     &vcs_info.root_path,
+                    &revision_range,
                     highlighter,
-                    diff_load_options,
+                    options.path_filter,
                 )?;
                 let session =
                     Self::load_or_create_session(&vcs_info, SessionDiffSource::StagedAndUnstaged);
-                let app = Self::build(
+                let mut app = Self::build(
                     vcs,
                     vcs_info,
                     theme,
@@ -251,13 +254,18 @@ impl App {
                     output_to_stdout,
                     diff_files,
                     session,
-                    DiffSource::StagedAndUnstaged,
+                    DiffSource::StagedUnstagedAndCommits(commit_ids),
                     InputMode::Normal,
                     Vec::new(),
                     options.path_filter,
                     options.repo_url_override.clone(),
                 )?
                 .with_vcs_open_options(options.vcs_open_options());
+                app.revision_review = Some(RevisionReview {
+                    range: revision_range,
+                    draft_paths: Vec::new(),
+                    spec: Some(revisions.to_string()),
+                });
                 return Ok(app);
             }
 

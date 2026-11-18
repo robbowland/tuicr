@@ -195,6 +195,14 @@ impl<'a> ResolvedRevisionRange<'a> {
             diff_target,
         }
     }
+
+    /// Whether the range says what its diff starts from: an explicit base
+    /// (an empty range like `A..A` still has one), or commits whose oldest
+    /// parent is the old side.
+    pub fn has_old_side(&self) -> bool {
+        !self.commit_ids.is_empty()
+            || matches!(self.diff_target, RevisionDiffTarget::Explicit { .. })
+    }
 }
 
 /// RevisionDiffTarget describes the old and new sides of a revision diff.
