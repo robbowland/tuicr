@@ -18,8 +18,11 @@ clipboard for your agent.
 ## This fork
 
 This is Rob Bowland's fork of [agavra/tuicr](https://github.com/agavra/tuicr). Its `rb` branch is
-upstream `main` plus four opt-in options; with none of them set, it behaves as upstream does.
+upstream `main` plus one fix and four opt-in options; with none of the options set, it behaves as
+upstream does.
 
+- **Fix:** `tuicr -r A..B -w` keeps diffing from `A` while the range has no commits yet. Upstream
+  reviews an empty range against HEAD, so a commit made while the review is open drops out of it.
 - `show_brand = false` hides the ` tuicr ` label in the header.
 - The theme key `file_header` colours file divider rows. Without it they use `fg_primary`.
 - `section_style = "rule"` draws hunk headers, gap expanders and hidden-line stubs as dim
