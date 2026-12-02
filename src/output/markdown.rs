@@ -564,6 +564,9 @@ fn review_scope_label(diff_source: &DiffSource) -> String {
         DiffSource::Staged => "staged changes".to_string(),
         DiffSource::Unstaged => "unstaged changes".to_string(),
         DiffSource::CommitRange(_) => "selected commit range".to_string(),
+        DiffSource::StagedUnstagedAndCommits(commits) if commits.is_empty() => {
+            "staged + unstaged changes".to_string()
+        }
         DiffSource::StagedUnstagedAndCommits(_) => {
             "selected commit range + staged/unstaged changes".to_string()
         }
@@ -1742,6 +1745,31 @@ mod tests {
 
         assert!(markdown
             .contains("`Review Comment (scope: working tree changes)` - Please split this into smaller commits"));
+    }
+
+    /// An empty `-r BASE..HEAD -w` range has no commits to name, so its review
+    /// comments carry the same scope as its banner: the staged and unstaged
+    /// changes.
+    #[test]
+    fn should_scope_review_comments_on_an_empty_range_to_the_working_tree() {
+        let mut session = create_test_session();
+        session.review_comments.push(Comment::new(
+            "Overall".to_string(),
+            CommentType::from_id("issue"),
+            None,
+        ));
+
+        let markdown = generate_markdown(
+            &session,
+            &DiffSource::StagedUnstagedAndCommits(Vec::new()),
+            &comment_types(),
+            &ExportConfig::default(),
+            &[],
+            None,
+            &ExportDiff::default(),
+        );
+
+        assert!(markdown.contains("`Review Comment (scope: staged + unstaged changes)` - Overall"));
     }
 
     #[test]
