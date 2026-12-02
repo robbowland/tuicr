@@ -267,11 +267,15 @@ impl App {
             return Ok(());
         }
 
-        // If we were viewing commits, try to go back to working tree
-        if matches!(
-            self.diff_source,
-            DiffSource::CommitRange(_) | DiffSource::StagedUnstagedAndCommits(_)
-        ) {
+        // If we were viewing commits, try to go back to working tree. An empty
+        // `-r BASE..HEAD -w` range already reviews it, from its base; going
+        // back would diff from HEAD and drop what was committed since.
+        let viewing_commits = match &self.diff_source {
+            DiffSource::CommitRange(_) => true,
+            DiffSource::StagedUnstagedAndCommits(commits) => !commits.is_empty(),
+            _ => false,
+        };
+        if viewing_commits {
             let highlighter = self.theme.syntax_highlighter();
             match Self::get_working_tree_diff_with_ignore(
                 self.vcs.as_ref(),

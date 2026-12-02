@@ -858,6 +858,27 @@ fn should_not_persist_strict_subset_reload() {
     );
 }
 
+/// An empty `-r BASE..HEAD -w` range already reviews the working tree, from
+/// its base. Closing the target selector over it must leave it alone: going
+/// back to a plain working-tree review would diff from HEAD and drop what has
+/// been committed since the review opened.
+#[test]
+fn should_keep_an_empty_range_review_when_the_selector_closes() {
+    let files = vec![make_diff_file("a.rs", FileStatus::Modified, 1)];
+    let vcs = ScriptedVcs::new();
+    vcs.push_working_tree_diff(Ok(files.clone()));
+    let mut app = build_app_with_scripted_vcs(files, vcs);
+    app.diff_source = DiffSource::StagedUnstagedAndCommits(Vec::new());
+
+    app.exit_commit_select_mode()
+        .expect("closing the selector should succeed");
+
+    assert_eq!(
+        app.diff_source,
+        DiffSource::StagedUnstagedAndCommits(Vec::new())
+    );
+}
+
 #[test]
 fn should_return_none_when_fetched_diff_is_unchanged() {
     let files = vec![
