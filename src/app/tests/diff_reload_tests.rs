@@ -1461,6 +1461,7 @@ fn should_refresh_a_narrowed_range_and_reopen_with_comments_and_marks() {
             commit_selection_range: app.commit_selection_range,
         },
         rx,
+        changes_read: None,
     });
 
     let refresh = app.refresh_revision_range().expect("refresh should reload");

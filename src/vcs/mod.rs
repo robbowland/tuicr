@@ -21,6 +21,7 @@ pub mod pristine;
 pub(crate) mod stage_marks;
 pub mod stdin;
 pub(crate) mod traits;
+pub mod watch;
 pub(crate) mod whitespace;
 
 pub use file::FileBackend;

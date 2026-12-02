@@ -166,7 +166,11 @@ fn working_tree_request() -> DiffWatchReloadRequest {
 fn deliver(app: &mut App, request: DiffWatchReloadRequest, event: DiffWatchReloadEvent) -> bool {
     let (tx, rx) = mpsc::channel();
     tx.send(event).unwrap();
-    app.diff_watch_reload = Some(DiffWatchReload { request, rx });
+    app.diff_watch_reload = Some(DiffWatchReload {
+        request,
+        rx,
+        changes_read: None,
+    });
     app.poll_diff_watch_changes()
 }
 
@@ -329,6 +333,7 @@ fn should_not_spawn_a_second_reload_while_one_is_in_flight() {
     app.diff_watch_reload = Some(DiffWatchReload {
         request: in_flight.clone(),
         rx,
+        changes_read: None,
     });
 
     let redraw = app.poll_diff_watch_changes();
@@ -354,6 +359,7 @@ fn should_report_a_failure_when_the_worker_panics() {
     app.diff_watch_reload = Some(DiffWatchReload {
         request: working_tree_request(),
         rx,
+        changes_read: None,
     });
 
     // Mirrors `spawn_diff_watch_reload`'s worker: build the reporter, then
@@ -394,6 +400,7 @@ fn should_clear_in_flight_state_when_the_worker_dies_without_answering() {
     app.diff_watch_reload = Some(DiffWatchReload {
         request: working_tree_request(),
         rx,
+        changes_read: None,
     });
     drop(tx);
 
@@ -443,6 +450,78 @@ fn should_spawn_a_worker_when_the_tick_says_fetch() {
     app.poll_diff_watch_changes();
 
     assert!(app.diff_watch_reload.is_some());
+}
+
+/// Installs a change counter the test drives, standing in for file-system
+/// events.
+fn watch_changes(app: &mut App, count: u64) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
+    let changes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(count));
+    app.diff_watch_changes = Some(ChangeWatcher::new(std::sync::Arc::clone(&changes), ()));
+    changes
+}
+
+#[test]
+fn should_fetch_only_after_a_change_since_the_last_read() {
+    let mut app = build_app(vec![make_diff_file("a.rs", 1)], DiffSource::WorkingTree);
+    let interval = Duration::from_millis(500);
+    app.diff_watch_interval = Some(interval);
+    expire_deadline(&mut app);
+    let changes = watch_changes(&mut app, 3);
+
+    assert_eq!(
+        app.diff_watch_tick(Instant::now()),
+        DiffWatchTick::Fetch(interval),
+        "nothing read since the watch started"
+    );
+
+    app.diff_watch_changes_read = Some(3);
+    assert_eq!(
+        app.diff_watch_tick(Instant::now()),
+        DiffWatchTick::Defer(interval),
+        "nothing changed since the last read"
+    );
+
+    changes.fetch_add(1, std::sync::atomic::Ordering::Release);
+    assert_eq!(
+        app.diff_watch_tick(Instant::now()),
+        DiffWatchTick::Fetch(interval),
+        "a change since the last read"
+    );
+}
+
+/// A read whose result is discarded or fails leaves its changes unread, so
+/// the next due tick reads again instead of waiting for another change.
+#[test]
+fn should_count_changes_as_read_only_when_the_result_is_taken_in() {
+    for (case, diff_source, result, read) in [
+        ("applied", DiffSource::WorkingTree, Ok(None), Some(7)),
+        (
+            "failed",
+            DiffSource::WorkingTree,
+            Err("boom".to_string()),
+            None,
+        ),
+        ("stale", DiffSource::Staged, Ok(None), None),
+    ] {
+        let mut app = build_app(vec![make_diff_file("a.rs", 1)], diff_source);
+        let (tx, rx) = mpsc::channel();
+        tx.send(DiffWatchReloadEvent::Done {
+            request: working_tree_request(),
+            result,
+            commits: None,
+            change_status: None,
+        })
+        .unwrap();
+        app.diff_watch_reload = Some(DiffWatchReload {
+            request: working_tree_request(),
+            rx,
+            changes_read: Some(7),
+        });
+
+        app.poll_diff_watch_changes();
+
+        assert_eq!(app.diff_watch_changes_read, read, "{case}");
+    }
 }
 
 // ---------------------------------------------------------------------

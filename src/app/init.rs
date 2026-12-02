@@ -559,6 +559,8 @@ impl App {
                 + Duration::from_millis(DEFAULT_REVIEW_WATCH_INTERVAL_MS),
             diff_watch_interval: None,
             next_diff_watch_at: Instant::now(),
+            diff_watch_changes: None,
+            diff_watch_changes_read: None,
             last_diff_watch_error: None,
             diff_watch_reload: None,
             vcs_open_options: VcsOpenOptions::default(),

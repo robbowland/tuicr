@@ -8,6 +8,7 @@ pub(crate) mod raw;
 mod rename_tests;
 pub mod repository;
 pub mod staging;
+mod watch;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -341,6 +342,10 @@ impl VcsBackend for GitBackend {
 
     fn remote_url(&self, name: &str) -> Result<String> {
         remote_url(&self.info().root_path, name)
+    }
+
+    fn watch_changes(&self) -> Option<crate::vcs::watch::ChangeWatcher> {
+        watch::watch_changes(&self.info().root_path)
     }
 
     fn startup_warnings(&self) -> Vec<String> {

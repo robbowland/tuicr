@@ -1412,13 +1412,19 @@ impl App {
     }
 
     /// Sets the diff-watch interval. `0` disables it, which is the default.
+    /// Enabling it also starts counting changes, where the backend can.
     pub fn set_diff_watch_interval_ms(&mut self, interval_ms: u64) {
         match interval_ms {
-            0 => self.diff_watch_interval = None,
+            0 => {
+                self.diff_watch_interval = None;
+                self.diff_watch_changes = None;
+            }
             ms => {
                 let interval = Duration::from_millis(ms);
                 self.diff_watch_interval = Some(interval);
                 self.next_diff_watch_at = Instant::now() + interval;
+                self.diff_watch_changes = self.vcs.watch_changes();
+                self.diff_watch_changes_read = None;
             }
         }
     }
@@ -1486,6 +1492,14 @@ impl App {
             return DiffWatchTick::Defer(interval);
         }
 
+        // Nothing the review reads has changed since the diff on screen was
+        // read, so a fetch would only find the same diff.
+        if let Some(changes) = &self.diff_watch_changes
+            && Some(changes.changes()) == self.diff_watch_changes_read
+        {
+            return DiffWatchTick::Defer(interval);
+        }
+
         DiffWatchTick::Fetch(interval)
     }
 
@@ -1517,6 +1531,9 @@ impl App {
         self.diff_watch_reload = Some(DiffWatchReload {
             request: request.clone(),
             rx,
+            // Before the worker starts reading, so a change made while it
+            // reads counts as unread.
+            changes_read: self.diff_watch_changes.as_ref().map(ChangeWatcher::changes),
         });
         let reporter = DiffWatchReporter::new(tx, request.clone());
 
@@ -1631,6 +1648,7 @@ impl App {
                 return false;
             }
         };
+        let changes_read = in_flight.changes_read;
         // Clearing here is unconditional and safe: unlike PR range reload,
         // diff-watch never lets a second fetch supersede the first (see the
         // guard in `diff_watch_tick`), so this event answers exactly
@@ -1653,6 +1671,11 @@ impl App {
         }
 
         let commit_pane_changed = self.apply_fetched_commits(commits, change_status);
+        // Only a read that is taken in counts: a discarded or failed one
+        // leaves its changes unread, so the next due tick reads again.
+        if result.is_ok() {
+            self.diff_watch_changes_read = changes_read;
+        }
 
         // Every arm yields rather than returning early, so a tick that changed
         // only the commit pane still reports that a redraw is needed.

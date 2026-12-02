@@ -270,6 +270,13 @@ pub trait VcsBackend: Send {
         Vec::new()
     }
 
+    /// Starts counting the changes that can change this repository's review,
+    /// so the diff watcher reads only after one. `None`, the default, makes
+    /// it read on every due tick.
+    fn watch_changes(&self) -> Option<crate::vcs::watch::ChangeWatcher> {
+        None
+    }
+
     /// Whether this concrete backend can operate on Git sparse-checkout repos.
     ///
     /// Non-Git VCS implementations keep the default `false`; Git backends
