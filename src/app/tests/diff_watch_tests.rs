@@ -446,10 +446,14 @@ fn should_spawn_a_worker_when_the_tick_says_fetch() {
     );
     app.diff_watch_interval = Some(Duration::from_millis(500));
     expire_deadline(&mut app);
+    watch_changes(&mut app, 5);
 
     app.poll_diff_watch_changes();
 
-    assert!(app.diff_watch_reload.is_some());
+    let reload = app.diff_watch_reload.as_ref().expect("a worker started");
+    // Taken before the worker reads. Without it a landed read records no
+    // count, and every due tick reads again however idle the review is.
+    assert_eq!(reload.count_read, Some(5));
 }
 
 /// Installs a change counter the test drives, standing in for file-system
