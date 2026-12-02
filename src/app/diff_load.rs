@@ -1327,9 +1327,11 @@ impl App {
     /// `narrowed_fetch_source` first, so this function stays about the gate and
     /// knows nothing about commit selection.
     ///
-    /// The comparison runs against a parse that skips syntax highlighting first.
-    /// That is 98% of the cost and fingerprints identically, so an unchanged
-    /// tick costs roughly 3ms instead of 195ms on a 4,000-line diff.
+    /// It reads with a grammar-free highlighter first, which fingerprints
+    /// identically. Loading colors only container-grammar files
+    /// (`full_file_highlight_path`); everything else is colored as it scrolls
+    /// into view. So that first read is the diff, and only a diff holding such
+    /// a file is read again with the real highlighter.
     fn changed_diff_files_for_source(
         vcs: &dyn VcsBackend,
         root_path: &Path,
@@ -1349,6 +1351,12 @@ impl App {
         )?;
         if diff_files_fingerprint(&probe, options.staged_markers) == current {
             return Ok(None);
+        }
+        if !probe
+            .iter()
+            .any(|file| crate::vcs::full_file_highlight_path(file).is_some())
+        {
+            return Ok(Some(probe));
         }
 
         // Re-check after the real fetch. The two reads can be seconds apart, and an

@@ -881,8 +881,6 @@ fn should_return_fetched_files_when_diff_changed() {
     let initial = vec![make_diff_file("a.rs", FileStatus::Modified, 1)];
     let changed = vec![make_diff_file("a.rs", FileStatus::Modified, 2)];
     let vcs = ScriptedVcs::new();
-    // The probe and the real fetch each consume one scripted response.
-    vcs.push_working_tree_diff(Ok(changed.clone()));
     vcs.push_working_tree_diff(Ok(changed));
     let app = build_app_with_scripted_vcs(initial, vcs);
 
@@ -922,29 +920,36 @@ fn should_fetch_once_when_probe_finds_no_change() {
     );
 }
 
-/// A change must cost two fetches: the cheap probe that detects it, then the
-/// highlighted fetch that gets applied.
+/// A changed file with hunks, so the gate sees what a real diff would hold.
+fn changed_file(path: &str) -> DiffFile {
+    DiffFile {
+        hunks: vec![make_hunk(1, "changed")],
+        ..make_diff_file(path, FileStatus::Modified, 2)
+    }
+}
+
+/// A change costs a second read only when the diff holds a file colored while
+/// it loads (a container grammar such as Vue). For any other diff the
+/// grammar-free read is already the diff, and reading again would double the
+/// cost of every change.
 #[test]
-fn should_fetch_twice_when_probe_finds_a_change() {
-    let initial = vec![make_diff_file("a.rs", FileStatus::Modified, 1)];
-    let changed = vec![make_diff_file("a.rs", FileStatus::Modified, 2)];
-    let vcs = ScriptedVcs::new();
-    vcs.push_working_tree_diff(Ok(changed.clone()));
-    vcs.push_working_tree_diff(Ok(changed));
-    let counter = vcs.call_counter();
-    let app = build_app_with_scripted_vcs(initial, vcs);
+fn should_read_a_change_again_only_for_a_file_colored_while_loading() {
+    for (path, reads) in [("a.rs", 1), ("a.vue", 2)] {
+        let initial = vec![make_diff_file(path, FileStatus::Modified, 1)];
+        let vcs = ScriptedVcs::new();
+        vcs.push_working_tree_diff(Ok(vec![changed_file(path)]));
+        vcs.push_working_tree_diff(Ok(vec![changed_file(path)]));
+        let counter = vcs.call_counter();
+        let app = build_app_with_scripted_vcs(initial, vcs);
 
-    let files = app
-        .fetch_changed_diff_files()
-        .expect("fetch should succeed")
-        .expect("expected Some(files) since content_hash changed");
+        let files = app
+            .fetch_changed_diff_files()
+            .expect("fetch should succeed")
+            .expect("expected Some(files) since content_hash changed");
 
-    assert_eq!(files[0].content_hash, 2);
-    assert_eq!(
-        counter.load(Ordering::SeqCst),
-        2,
-        "a changed tick pays probe plus real fetch"
-    );
+        assert_eq!(files[0].content_hash, 2, "{path}");
+        assert_eq!(counter.load(Ordering::SeqCst), reads, "{path}");
+    }
 }
 
 /// The probe only saves anything if it runs against a highlighter with no
@@ -953,11 +958,10 @@ fn should_fetch_twice_when_probe_finds_a_change() {
 /// the gate quietly costs a full highlight pass on every tick.
 #[test]
 fn should_probe_with_a_grammar_free_highlighter_then_fetch_with_the_real_one() {
-    let initial = vec![make_diff_file("a.rs", FileStatus::Modified, 1)];
-    let changed = vec![make_diff_file("a.rs", FileStatus::Modified, 2)];
+    let initial = vec![make_diff_file("a.vue", FileStatus::Modified, 1)];
     let vcs = ScriptedVcs::new();
-    vcs.push_working_tree_diff(Ok(changed.clone()));
-    vcs.push_working_tree_diff(Ok(changed));
+    vcs.push_working_tree_diff(Ok(vec![changed_file("a.vue")]));
+    vcs.push_working_tree_diff(Ok(vec![changed_file("a.vue")]));
     let grammars = vcs.grammar_counts();
     let app = build_app_with_scripted_vcs(initial, vcs);
 

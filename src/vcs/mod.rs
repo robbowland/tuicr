@@ -202,6 +202,17 @@ where
 /// huge generated artefacts (lockfiles, vendored bundles, fixtures).
 const MAX_HIGHLIGHT_FILE_BYTES: usize = 1024 * 1024;
 
+/// The path whose grammar colors `file` while the diff loads, or `None` when
+/// it is colored as it scrolls into view instead: only a container grammar
+/// (`needs_full_file_highlight`) with text hunks is colored while loading.
+pub(crate) fn full_file_highlight_path(file: &DiffFile) -> Option<&Path> {
+    if file.is_binary || file.is_too_large || file.hunks.is_empty() {
+        return None;
+    }
+    let syntax_path = file.new_path.as_deref().or(file.old_path.as_deref())?;
+    needs_full_file_highlight(syntax_path).then_some(syntax_path)
+}
+
 /// Re-highlight each diff line using full-file context, for files whose
 /// grammar needs it (Vue, Svelte, Astro, MDX). Other files keep their existing
 /// per-hunk highlighting unchanged.
@@ -228,15 +239,9 @@ pub(crate) fn enhance_with_full_file_highlight<F, G>(
 {
     let mut jobs: Vec<HighlightJob> = Vec::new();
     for (idx, file) in files.iter().enumerate() {
-        if file.is_binary || file.is_too_large || file.hunks.is_empty() {
-            continue;
-        }
-        let Some(syntax_path) = file.new_path.as_deref().or(file.old_path.as_deref()) else {
+        let Some(syntax_path) = full_file_highlight_path(file) else {
             continue;
         };
-        if !needs_full_file_highlight(syntax_path) {
-            continue;
-        }
         let old_content = file.old_path.as_deref().and_then(&mut fetch_old);
         let new_content = file.new_path.as_deref().and_then(&mut fetch_new);
         if old_content.is_none() && new_content.is_none() {
