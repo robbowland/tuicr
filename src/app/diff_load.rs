@@ -1432,7 +1432,7 @@ impl App {
                 self.diff_watch_interval = Some(interval);
                 self.next_diff_watch_at = Instant::now() + interval;
                 self.diff_watch_changes = self.vcs.watch_changes();
-                self.diff_watch_changes_read = None;
+                self.diff_watch_count_read = None;
             }
         }
     }
@@ -1503,7 +1503,7 @@ impl App {
         // Nothing the review reads has changed since the diff on screen was
         // read, so a fetch would only find the same diff.
         if let Some(changes) = &self.diff_watch_changes
-            && Some(changes.changes()) == self.diff_watch_changes_read
+            && Some(changes.count()) == self.diff_watch_count_read
         {
             return DiffWatchTick::Defer(interval);
         }
@@ -1541,7 +1541,7 @@ impl App {
             rx,
             // Before the worker starts reading, so a change made while it
             // reads counts as unread.
-            changes_read: self.diff_watch_changes.as_ref().map(ChangeWatcher::changes),
+            count_read: self.diff_watch_changes.as_ref().map(ChangeWatcher::count),
         });
         let reporter = DiffWatchReporter::new(tx, request.clone());
 
@@ -1656,7 +1656,7 @@ impl App {
                 return false;
             }
         };
-        let changes_read = in_flight.changes_read;
+        let count_read = in_flight.count_read;
         // Clearing here is unconditional and safe: unlike PR range reload,
         // diff-watch never lets a second fetch supersede the first (see the
         // guard in `diff_watch_tick`), so this event answers exactly
@@ -1682,7 +1682,7 @@ impl App {
         // Only a read that is taken in counts: a discarded or failed one
         // leaves its changes unread, so the next due tick reads again.
         if result.is_ok() {
-            self.diff_watch_changes_read = changes_read;
+            self.diff_watch_count_read = count_read;
         }
 
         // Every arm yields rather than returning early, so a tick that changed

@@ -214,10 +214,10 @@ mod tests {
     fn counts_an_edit_from_file_system_events() {
         let (_tmp, _main, linked) = repo_with_linked_worktree();
         let watcher = watch_changes(&linked).expect("the watch starts");
-        let before = watcher.changes();
+        let before = watcher.count();
 
         let deadline = Instant::now() + Duration::from_secs(10);
-        while watcher.changes() == before {
+        while watcher.count() == before {
             assert!(Instant::now() < deadline, "no event counted for the edit");
             // Repeated, as an event for a write made while the watch is still
             // starting can be lost.

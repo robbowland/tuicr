@@ -169,7 +169,7 @@ fn deliver(app: &mut App, request: DiffWatchReloadRequest, event: DiffWatchReloa
     app.diff_watch_reload = Some(DiffWatchReload {
         request,
         rx,
-        changes_read: None,
+        count_read: None,
     });
     app.poll_diff_watch_changes()
 }
@@ -333,7 +333,7 @@ fn should_not_spawn_a_second_reload_while_one_is_in_flight() {
     app.diff_watch_reload = Some(DiffWatchReload {
         request: in_flight.clone(),
         rx,
-        changes_read: None,
+        count_read: None,
     });
 
     let redraw = app.poll_diff_watch_changes();
@@ -359,7 +359,7 @@ fn should_report_a_failure_when_the_worker_panics() {
     app.diff_watch_reload = Some(DiffWatchReload {
         request: working_tree_request(),
         rx,
-        changes_read: None,
+        count_read: None,
     });
 
     // Mirrors `spawn_diff_watch_reload`'s worker: build the reporter, then
@@ -400,7 +400,7 @@ fn should_clear_in_flight_state_when_the_worker_dies_without_answering() {
     app.diff_watch_reload = Some(DiffWatchReload {
         request: working_tree_request(),
         rx,
-        changes_read: None,
+        count_read: None,
     });
     drop(tx);
 
@@ -474,7 +474,7 @@ fn should_fetch_only_after_a_change_since_the_last_read() {
         "nothing read since the watch started"
     );
 
-    app.diff_watch_changes_read = Some(3);
+    app.diff_watch_count_read = Some(3);
     assert_eq!(
         app.diff_watch_tick(Instant::now()),
         DiffWatchTick::Defer(interval),
@@ -515,12 +515,12 @@ fn should_count_changes_as_read_only_when_the_result_is_taken_in() {
         app.diff_watch_reload = Some(DiffWatchReload {
             request: working_tree_request(),
             rx,
-            changes_read: Some(7),
+            count_read: Some(7),
         });
 
         app.poll_diff_watch_changes();
 
-        assert_eq!(app.diff_watch_changes_read, read, "{case}");
+        assert_eq!(app.diff_watch_count_read, read, "{case}");
     }
 }
 

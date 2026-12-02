@@ -856,7 +856,7 @@ fn should_preserve_commit_message_when_watched_diff_changes() {
     app.diff_watch_reload = Some(DiffWatchReload {
         request,
         rx,
-        changes_read: None,
+        count_read: None,
     });
 
     assert!(app.poll_diff_watch_changes());

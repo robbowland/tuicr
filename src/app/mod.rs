@@ -1002,7 +1002,7 @@ pub struct DiffWatchReload {
     pub request: DiffWatchReloadRequest,
     pub rx: std::sync::mpsc::Receiver<DiffWatchReloadEvent>,
     /// `App::diff_watch_changes`'s count before the worker started reading.
-    pub changes_read: Option<u64>,
+    pub count_read: Option<u64>,
 }
 
 /// Snapshot of the submit state needed to lock the matching local comments
@@ -1279,7 +1279,7 @@ pub struct App {
     pub diff_watch_changes: Option<ChangeWatcher>,
     /// `diff_watch_changes`'s count when the diff on screen was read. `None`
     /// until a watched read lands, so the first due tick reads.
-    pub diff_watch_changes_read: Option<u64>,
+    pub diff_watch_count_read: Option<u64>,
     /// Last diff-watch error text, so a sustained failure warns once instead of
     /// once per tick. Cleared on the next successful fetch.
     last_diff_watch_error: Option<String>,
