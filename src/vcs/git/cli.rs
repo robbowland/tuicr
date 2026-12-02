@@ -536,9 +536,14 @@ fn parse_git_runtime_flags(output: &str) -> (bool, bool) {
 }
 
 /// `git`, run in `workdir`: every command this backend runs starts here.
+/// Optional locks are off, so `git status` never refreshes and rewrites the
+/// index: the diff watcher would count that write as a change to read again,
+/// and it can collide with a `git add` running at the same time. (`git diff`
+/// refreshes the index whatever this says, but only once per stale stat.)
+/// Commands that must lock, such as `git add`, still do.
 fn git_in(workdir: &Path) -> Command {
     let mut command = Command::new("git");
-    command.current_dir(workdir);
+    command.current_dir(workdir).env("GIT_OPTIONAL_LOCKS", "0");
     command
 }
 
@@ -2264,6 +2269,33 @@ mod tests {
 
     fn cli(workdir: &Path) -> GitCliBackend {
         GitCliBackend::discover_from(workdir, DiffWhitespaceMode::default(), true).unwrap()
+    }
+
+    /// The diff watcher counts an index write as a change to read, so a status
+    /// read that rewrote the index would ask for the next read itself, and
+    /// could collide with an agent's own `git add`. Stale cached file stats (a
+    /// file touched, its content unchanged) are what make `git status` refresh
+    /// it. (`git diff` refreshes it regardless of optional locks, once: the
+    /// stats it writes are current, so the next read writes nothing.)
+    #[test]
+    fn a_status_read_leaves_the_index_unwritten() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let workdir = temp_dir.path();
+        init_repo(workdir);
+        write_file(workdir, "f.txt", "a\n");
+        git(workdir, &["add", "."]);
+        git(workdir, &["commit", "-m", "initial"]);
+        let day_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+        fs::File::options()
+            .write(true)
+            .open(workdir.join("f.txt"))
+            .and_then(|file| file.set_modified(day_ago))
+            .unwrap();
+        let index_before = fs::read(workdir.join(".git/index")).unwrap();
+
+        cli(workdir).get_change_status().unwrap();
+
+        assert_eq!(fs::read(workdir.join(".git/index")).unwrap(), index_before);
     }
 
     #[test]
