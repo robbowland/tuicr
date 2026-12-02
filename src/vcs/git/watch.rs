@@ -84,10 +84,12 @@ impl RepoLayout {
     }
 
     /// Whether a change at `path` can change the review. In the Git
-    /// directories only HEAD, the index and the refs count; other worktrees'
-    /// HEADs and indexes, objects, logs and locks don't. In the work tree,
-    /// every file counts except an ignored one that isn't tracked, such as
-    /// build output.
+    /// directories: this worktree's HEAD and index, and the shared state
+    /// `is_shared_review_state` lists; not other worktrees' HEADs, indexes or
+    /// branches, remote-tracking refs, objects, logs or locks. In the work
+    /// tree: every file except an ignored one that isn't tracked, such as
+    /// build output, and always the root `.tuicrignore`, which filters the
+    /// review.
     fn touches_review(&self, repo: &Repository, path: &Path) -> bool {
         if let Ok(rel) = path.strip_prefix(&self.git_dir)
             && (rel == Path::new("HEAD") || rel == Path::new("index"))
@@ -95,15 +97,48 @@ impl RepoLayout {
             return true;
         }
         if let Ok(rel) = path.strip_prefix(&self.common_dir) {
-            return rel.starts_with("refs") || rel == Path::new("packed-refs");
+            return is_shared_review_state(repo, rel);
         }
         match path.strip_prefix(&self.workdir) {
-            Ok(rel) => !repo.is_path_ignored(rel).unwrap_or(false) || is_tracked(repo, rel),
+            Ok(rel) => {
+                rel == Path::new(".tuicrignore")
+                    || !repo.is_path_ignored(rel).unwrap_or(false)
+                    || is_tracked(repo, rel)
+            }
             Err(_) => true,
         }
     }
 }
 
+/// Whether `rel`, in the shared Git directory, can change this worktree's
+/// review: the branch its HEAD is on (a commit, reset or `branch -f` moves
+/// it), `packed-refs`, which can hold that branch, the excludes and config
+/// that decide which files show and how, and a submodule's state, which a
+/// commit inside the submodule moves.
+fn is_shared_review_state(repo: &Repository, rel: &Path) -> bool {
+    if ["packed-refs", "config", "info/exclude"]
+        .iter()
+        .any(|state| rel == Path::new(state))
+    {
+        return true;
+    }
+    if rel.starts_with("modules") {
+        return !rel
+            .components()
+            .any(|part| part.as_os_str() == "objects" || part.as_os_str() == "logs");
+    }
+    head_branch(repo).is_some_and(|branch| rel == Path::new(&branch))
+}
+
+/// The ref this worktree's HEAD is on, such as `refs/heads/main`; `None`
+/// when HEAD is detached, so a commit moves HEAD itself.
+fn head_branch(repo: &Repository) -> Option<String> {
+    let head = repo.find_reference("HEAD").ok()?;
+    head.symbolic_target().map(str::to_owned)
+}
+
+/// Whether `rel` is a tracked file, or a directory holding one: moving or
+/// removing a directory reports the directory alone.
 fn is_tracked(repo: &Repository, rel: &Path) -> bool {
     let Ok(mut index) = repo.index() else {
         return true;
@@ -112,7 +147,8 @@ fn is_tracked(repo: &Repository, rel: &Path) -> bool {
     if index.read(false).is_err() {
         return true;
     }
-    index.get_path(rel, 0).is_some()
+    let dir: Vec<_> = rel.iter().map(|part| part.to_string_lossy()).collect();
+    index.get_path(rel, 0).is_some() || index.find_prefix(dir.join("/") + "/").is_ok()
 }
 
 #[cfg(test)]
@@ -141,7 +177,7 @@ mod tests {
         let main = tmp.path().join("main");
         fs::create_dir(&main).unwrap();
         git(&main, &["init", "-q", "-b", "main"]);
-        fs::write(main.join(".gitignore"), "target/\n").unwrap();
+        fs::write(main.join(".gitignore"), "target/\n.tuicrignore\n").unwrap();
         fs::write(main.join("a.txt"), "a\n").unwrap();
         fs::create_dir(main.join("target")).unwrap();
         fs::write(main.join("target/kept.txt"), "kept\n").unwrap();
@@ -177,7 +213,10 @@ mod tests {
         let common = main.join(".git");
         let own = common.join("worktrees/linked");
 
-        for (workdir, git_dir) in [(&main, &common), (&linked, &own)] {
+        for (workdir, git_dir, branch, other) in [
+            (&main, &common, "main", "side"),
+            (&linked, &own, "side", "main"),
+        ] {
             let (repo, layout) = layout_of(workdir);
             let touches = |path: PathBuf| layout.touches_review(&repo, &path);
 
@@ -187,11 +226,41 @@ mod tests {
                 touches(workdir.join("target/kept.txt")),
                 "a tracked file in an ignored directory"
             );
+            assert!(
+                touches(workdir.join("target")),
+                "an ignored directory holding a tracked file"
+            );
             assert!(!touches(workdir.join("target/debug/out.o")), "build output");
+            assert!(!touches(workdir.join("target/debug")), "a build directory");
+            assert!(
+                touches(workdir.join(".tuicrignore")),
+                "an ignored .tuicrignore"
+            );
             assert!(touches(git_dir.join("HEAD")), "this worktree's HEAD");
             assert!(touches(git_dir.join("index")), "this worktree's index");
-            assert!(touches(common.join("refs/heads/main")), "a branch ref");
+            assert!(
+                touches(common.join("refs/heads").join(branch)),
+                "the branch HEAD is on"
+            );
+            assert!(
+                !touches(common.join("refs/heads").join(other)),
+                "another worktree's branch"
+            );
+            assert!(
+                !touches(common.join("refs/remotes/origin/main")),
+                "a remote-tracking ref"
+            );
             assert!(touches(common.join("packed-refs")), "packed refs");
+            assert!(touches(common.join("info/exclude")), "the excludes");
+            assert!(touches(common.join("config")), "the config");
+            assert!(
+                touches(common.join("modules/sub/HEAD")),
+                "a submodule's HEAD"
+            );
+            assert!(
+                !touches(common.join("modules/sub/objects/ab/cdef")),
+                "a submodule's object"
+            );
             assert!(!touches(common.join("objects/ab/cdef")), "an object");
             assert!(!touches(git_dir.join("index.lock")), "a lock");
             assert!(!touches(git_dir.join("logs/HEAD")), "a reflog");
@@ -208,6 +277,30 @@ mod tests {
         );
         assert_eq!(layout.watched_dirs(), vec![linked.clone(), common.clone()]);
         assert_eq!(layout_of(&main).1.watched_dirs(), vec![main.clone()]);
+    }
+
+    /// An event that may stand for dropped ones counts, whatever its paths.
+    #[test]
+    fn counts_an_event_that_may_have_dropped_others() {
+        use notify::event::{EventKind, Flag};
+        let (_tmp, main, _linked) = repo_with_linked_worktree();
+        let (repo, layout) = layout_of(&main);
+        let build_output = || Event::new(EventKind::Any).add_path(main.join("target/out.o"));
+        let touches = |event: notify::Result<Event>| event_touches_review(&repo, &layout, &event);
+
+        assert!(
+            touches(Err(notify::Error::generic("watch lost"))),
+            "a failed watch"
+        );
+        assert!(
+            touches(Ok(Event::new(EventKind::Any))),
+            "an event without paths"
+        );
+        assert!(
+            touches(Ok(build_output().set_flag(Flag::Rescan))),
+            "a rescan notice"
+        );
+        assert!(!touches(Ok(build_output())), "build output alone");
     }
 
     #[test]
