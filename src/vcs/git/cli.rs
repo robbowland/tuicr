@@ -475,8 +475,7 @@ impl VcsBackend for GitCliBackend {
     }
 
     fn stage_file(&self, path: &Path) -> Result<()> {
-        let output = Command::new("git")
-            .current_dir(&self.root_path)
+        let output = git_in(&self.root_path)
             .arg("add")
             .arg("--")
             .arg(path)
@@ -536,9 +535,15 @@ fn parse_git_runtime_flags(output: &str) -> (bool, bool) {
     (untracked_cache.unwrap_or(many_files), fsmonitor)
 }
 
+/// `git`, run in `workdir`: every command this backend runs starts here.
+fn git_in(workdir: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.current_dir(workdir);
+    command
+}
+
 fn get_cli_change_status(workdir: &Path, include_untracked: bool) -> Result<VcsChangeStatus> {
-    let output = Command::new("git")
-        .current_dir(workdir)
+    let output = git_in(workdir)
         .args(["status", "--porcelain=v1", "-z"])
         .arg(if include_untracked {
             "--untracked-files=normal"
@@ -579,8 +584,7 @@ fn parse_porcelain_status(output: &[u8]) -> VcsChangeStatus {
 }
 
 fn has_diff_changes(workdir: &Path, args: &[&str]) -> Result<bool> {
-    let output = Command::new("git")
-        .current_dir(workdir)
+    let output = git_in(workdir)
         .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -607,8 +611,7 @@ fn split_nul_paths(bytes: &[u8]) -> Vec<PathBuf> {
 }
 
 fn list_diff_paths(workdir: &Path, args: &[&str]) -> Result<Vec<PathBuf>> {
-    let output = Command::new("git")
-        .current_dir(workdir)
+    let output = git_in(workdir)
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -631,8 +634,7 @@ fn list_untracked_paths(workdir: &Path, pathspecs: &[String]) -> Result<Vec<Path
         args.extend(pathspecs.iter().map(String::as_str));
     }
 
-    let output = Command::new("git")
-        .current_dir(workdir)
+    let output = git_in(workdir)
         .args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -661,8 +663,7 @@ fn has_untracked_changes(workdir: &Path, pathspecs: &[String]) -> Result<bool> {
         args.extend(pathspecs.iter().map(String::as_str));
     }
 
-    let mut child = Command::new("git")
-        .current_dir(workdir)
+    let mut child = git_in(workdir)
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -712,8 +713,8 @@ fn run_git_diff_command(
 }
 
 fn run_git_diff_bytes(workdir: &Path, args: &[String], pathspecs: &[&Path]) -> Result<Vec<u8>> {
-    let mut command = Command::new("git");
-    command.current_dir(workdir).args(NO_USER_DIFF_CONFIG);
+    let mut command = git_in(workdir);
+    command.args(NO_USER_DIFF_CONFIG);
     if !pathspecs.is_empty() {
         command.arg("--literal-pathspecs");
     }
@@ -862,8 +863,7 @@ fn sparse_checkout_untracked_pathspecs(workdir: &Path) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
 
-    let output = Command::new("git")
-        .current_dir(workdir)
+    let output = git_in(workdir)
         .args(["sparse-checkout", "list"])
         .output()
         .map_err(|e| TuicrError::VcsCommand(format!("Failed to run git: {e}")))?;
@@ -1030,8 +1030,7 @@ where
         args.extend(pathspecs.iter().map(String::as_str));
     }
 
-    let mut child = Command::new("git")
-        .current_dir(workdir)
+    let mut child = git_in(workdir)
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
